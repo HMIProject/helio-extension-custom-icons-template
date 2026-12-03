@@ -128,23 +128,20 @@ export function describeCompany(values) {
 }
 
 /**
- * The saved settings for display: all derived values if the config is valid,
- * otherwise the raw values with `namespace` and `outputFile` set to null and
+ * The saved settings for the web interface: all derived values if the config
+ * is valid, otherwise the raw values with `namespace` set to null and
  * `problem` explaining what is wrong.
  */
 export function readSavedCompany(file = configFile) {
   try {
-    const company = readCompanyConfig(file);
-    return { ...company, outputFile: outputFileName(company.companySlug), problem: null };
+    return { ...readCompanyConfig(file), problem: null };
   } catch (error) {
     if (!(error instanceof UserError)) throw error;
     const config = readConfigFile(file);
     return {
       companyDomain: String(config.companyDomain ?? ""),
       displayName: String(config.displayName ?? ""),
-      companyName: null,
       namespace: null,
-      outputFile: null,
       problem: error.message,
     };
   }

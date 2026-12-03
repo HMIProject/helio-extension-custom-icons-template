@@ -37,7 +37,7 @@
     --warning-text: #f2c96b;
     --subtle-bg: #262a32;
     --focus: #4c8dff66;
-  }
+    }
 }
 
 * {
@@ -66,6 +66,34 @@ main {
 .page-header {
   padding-top: 32px;
   padding-bottom: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.page-header h1 {
+  margin: 0;
+}
+
+/* Lets the tooltip show while the button is disabled. */
+.download-wrapper {
+  display: inline-block;
+}
+
+.download-wrapper button:disabled {
+  pointer-events: none;
+}
+
+/* Only used for errors; takes no space while empty. */
+.download-status {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.download-status:empty {
+  display: none;
 }
 
 h1 {
@@ -104,24 +132,81 @@ code {
 
 /* Forms */
 
+/* Help button in the top right corner. */
+.company-card {
+  position: relative;
+}
+
+.help-button {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+
+button.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+}
+
+button.icon-button:hover {
+  color: var(--accent);
+  background: var(--subtle-bg);
+}
+
+/* Two fields with the Save button on the input row. Each label spans three
+   rows (title, input, hint) so the button can line up with the inputs. */
 .company-form {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 12px 16px;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 4px 16px;
 }
 
 .company-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+}
+
+.company-save {
+  grid-column: 3;
+  grid-row: 2;
+  align-self: center;
+}
+
+/* Only used for errors; takes no space while empty. */
+.company-status {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+}
+
+.company-status:empty {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .company-form {
+    grid-template-columns: 1fr;
+    row-gap: 4px;
+  }
+  .company-save {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+    margin-top: 8px;
+  }
 }
 
 .company-form label > span {
   font-weight: 600;
 }
 
-input,
-select {
+input {
   font: inherit;
   color: inherit;
   background: var(--surface);
@@ -139,14 +224,6 @@ button:focus-visible,
 .button:focus-within {
   outline: 3px solid var(--focus);
   outline-offset: 1px;
-}
-
-.form-actions {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
 }
 
 button,
@@ -168,24 +245,36 @@ button.primary,
   font-weight: 600;
 }
 
+/* Outlined accent: highlighted, but less prominent than .primary. */
+button.secondary,
+.button.secondary {
+  background: transparent;
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+button.secondary:not(:disabled):hover,
+.button.secondary:hover {
+  background: var(--accent-bg);
+}
+
 button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
 
-.danger-link,
+button.secondary:disabled {
+  border-color: var(--border);
+  color: var(--muted);
+  opacity: 1;
+}
+
 .link-button {
   border: none;
   background: none;
   padding: 2px 4px;
   font-size: 13px;
-}
-
-.danger-link {
-  color: var(--danger);
-}
-
-.link-button {
   color: var(--accent);
 }
 
@@ -200,33 +289,6 @@ button:disabled {
 
 .status.success {
   color: var(--success);
-}
-
-.summary {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 4px 16px;
-  margin: 16px 0 0;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-
-.summary dt {
-  color: var(--muted);
-}
-
-.summary dd {
-  margin: 0;
-  min-width: 0;
-}
-
-@media (max-width: 520px) {
-  .summary {
-    grid-template-columns: 1fr;
-  }
-  .summary dd {
-    margin-bottom: 8px;
-  }
 }
 
 /* Icons */
@@ -272,9 +334,98 @@ button:disabled {
   .toolbar-controls input[type="search"] {
     width: 100%;
   }
-  .toolbar-controls select {
+  .filter-menu {
     flex: 1;
   }
+}
+
+/* Menu buttons (filter and upload): a <details> whose <summary> looks like a
+   button and opens a list of entries below it. */
+
+.menu-button {
+  position: relative;
+}
+
+/* Block-level flex: as an inline box the summary would sit on a text line
+   and come out taller than the other toolbar controls. */
+.menu-button > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.menu-button > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Small arrow that points down when the menu is closed. */
+.menu-button > summary::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.menu-button[open] > summary::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+
+.menu-button .menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 10;
+  min-width: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.15);
+}
+
+button.menu-item {
+  border: none;
+  background: none;
+  text-align: left;
+  padding: 7px 12px;
+  white-space: nowrap;
+}
+
+button.menu-item:hover {
+  background: var(--subtle-bg);
+}
+
+/* Wide enough for the longest entry, so the toolbar does not jump. */
+.filter-menu > summary {
+  min-width: 210px;
+}
+
+.filter-menu .menu {
+  left: 0;
+  right: auto;
+}
+
+/* The active filter: accent color and a check mark. */
+.filter-menu .menu-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.filter-menu .menu-item[aria-pressed="true"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.filter-menu .menu-item[aria-pressed="true"]::after {
+  content: "✓";
 }
 
 .button.disabled,
@@ -323,7 +474,7 @@ button:disabled {
   min-width: 0;
   /* Lets the browser skip layout and painting of cards outside the viewport. */
   content-visibility: auto;
-  contain-intrinsic-size: auto 230px;
+  contain-intrinsic-size: auto 160px;
 }
 
 /* Previews are loaded via <img> (so scripts inside SVGs never run), where
@@ -343,18 +494,6 @@ button:disabled {
   height: 48px;
 }
 
-.icon-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  min-height: 22px;
-}
-
-.helio-name {
-  overflow-wrap: anywhere;
-}
-
 /* Pills: badges on cards and chips in the upload review share shape and colors. */
 .badge,
 .chip {
@@ -363,6 +502,7 @@ button:disabled {
 }
 
 .badge {
+  align-self: flex-start;
   padding: 1px 8px;
   font-size: 12px;
 }
@@ -379,13 +519,11 @@ button:disabled {
   color: var(--warning-text);
 }
 
-.badge-new,
 .chip-add {
   background: var(--success-bg);
   color: var(--success);
 }
 
-.badge-updated,
 .chip-replace {
   background: var(--accent-bg);
   color: var(--accent);
@@ -431,15 +569,56 @@ button:disabled {
   cursor: pointer;
 }
 
+/* Small, next to the selection count it acts on. */
 #delete-selected {
   margin-left: auto;
 }
 
+/* Icon buttons in the top-right corner of the preview. They appear on hover
+   or keyboard focus so the grid stays calm; touch devices always show them.
+   The preview background is always light, so the colors are fixed. */
 .card-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: auto;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.icon-card:hover .card-actions,
+.icon-card:focus-within .card-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .card-actions {
+    opacity: 1;
+  }
+}
+
+button.card-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #4b5563;
+}
+
+button.card-action:hover {
+  color: #111827;
+  border-color: #9ca3af;
+}
+
+button.card-action.delete:hover {
+  color: #c62828;
+  border-color: #c62828;
 }
 
 .show-more {
@@ -449,22 +628,6 @@ button:disabled {
   flex-wrap: wrap;
   gap: 12px;
   margin-top: 16px;
-}
-
-/* Build */
-
-details {
-  margin-top: 12px;
-}
-
-pre {
-  background: var(--subtle-bg);
-  border-radius: 6px;
-  padding: 12px;
-  overflow-x: auto;
-  font-size: 13px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 /* Confirmation dialog */
@@ -495,10 +658,33 @@ button.danger {
   margin: 0 0 12px;
 }
 
+/* Namespace and output file in the domain change dialog. */
 .change-summary {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
   margin: 0 0 16px;
   padding: 12px 0;
+  border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
+}
+
+.change-summary dt {
+  color: var(--muted);
+}
+
+.change-summary dd {
+  margin: 0;
+  min-width: 0;
+}
+
+@media (max-width: 520px) {
+  .change-summary {
+    grid-template-columns: 1fr;
+  }
+  .change-summary dd {
+    margin-bottom: 8px;
+  }
 }
 
 .warning-box {
@@ -525,6 +711,38 @@ button.danger {
 .warning-box code {
   background: transparent;
   padding: 0;
+}
+
+/* Help dialog */
+
+.help-section + .help-section {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.help-section h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.help-section ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.help-section li + li {
+  margin-top: 6px;
+}
+
+.dialog .help-example {
+  margin: 0 0 16px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--border);
+}
+
+.warning-box > p:last-child {
+  margin-bottom: 0;
 }
 
 .dialog-actions {
