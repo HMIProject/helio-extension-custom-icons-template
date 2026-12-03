@@ -15,6 +15,7 @@ import {
   writeCompanyConfig,
 } from "../scripts/company.mjs";
 import { UserError } from "../scripts/errors.mjs";
+import { readSettings, writeSettings } from "../scripts/settings.mjs";
 import {
   applyUpload,
   deleteIcons,
@@ -176,7 +177,12 @@ async function handleApi(req, res, url) {
     return send(res, 200, deriveCompany(await readJsonBody(req)));
   }
 
-  if (pathname === "/api/icons" && method === "GET") return send(res, 200, listIcons());
+  if (pathname === "/api/settings") {
+    if (method === "GET") return send(res, 200, readSettings());
+    if (method === "PUT") return send(res, 200, writeSettings(await readJsonBody(req)));
+  }
+
+  if (pathname === "/api/icons" && method === "GET") return send(res, 200, listIcons(undefined, readSettings()));
 
   // Batch upload in two steps: "plan" shows what would happen (new, replace,
   // unchanged, error) without writing; "upload" applies it.

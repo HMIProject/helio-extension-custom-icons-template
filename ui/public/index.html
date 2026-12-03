@@ -17,8 +17,8 @@
     </header>
 
     <main>
-      <section class="card company-card" aria-label="Company">
-        <button id="company-help-button" type="button" class="icon-button help-button" aria-label="Why are these settings needed?" title="Help" aria-haspopup="dialog">
+      <section class="card card-with-help" aria-label="Company">
+        <button type="button" class="icon-button help-button" data-dialog="company-help" aria-label="Why are these settings needed?" title="Help" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="10" />
             <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3" />
@@ -39,6 +39,22 @@
           <button id="company-save" type="submit" class="secondary company-save" disabled>Save</button>
           <span id="company-status" class="status company-status" role="status"></span>
         </form>
+      </section>
+
+      <section class="card card-with-help" aria-labelledby="config-title">
+        <button type="button" class="icon-button help-button" data-dialog="config-help" aria-label="What does this setting do?" title="Help" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3" />
+            <path d="M12 17h.01" />
+          </svg>
+        </button>
+        <h2 id="config-title">Configuration</h2>
+        <label class="checkbox-field">
+          <input id="black-as-current-color" type="checkbox" disabled />
+          <span>Treat black as <code>currentColor</code></span>
+        </label>
+        <p id="settings-status" class="status settings-status" role="status"></p>
       </section>
 
       <section class="card icons-card" aria-labelledby="icons-title">
@@ -137,6 +153,30 @@
           </ul>
         </section>
 
+        <div class="dialog-actions">
+          <button value="close" class="primary" autofocus>Got it</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="config-help" class="dialog" aria-labelledby="config-help-title">
+      <form method="dialog">
+        <h2 id="config-help-title">Treat black as currentColor</h2>
+        <p>
+          HELIO draws an icon in the current text color only where the SVG uses <code>currentColor</code>.
+          Everything else keeps its fixed color.
+        </p>
+
+        <section class="help-section">
+          <h3>When enabled</h3>
+          <ul>
+            <li>Black parts of your icons take on the text color, like parts with <code>fill="currentColor"</code>.</li>
+            <li>Shapes without a fill count as black, because SVG draws them black.</li>
+            <li>Other colors stay as they are.</li>
+          </ul>
+        </section>
+
+        <p class="muted small help-note">Applies to the next download. Your SVG files are not changed.</p>
         <div class="dialog-actions">
           <button value="close" class="primary" autofocus>Got it</button>
         </div>

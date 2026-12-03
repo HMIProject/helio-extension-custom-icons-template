@@ -134,7 +134,9 @@ $("#company-form").addEventListener("submit", async (event) => {
   }
 });
 
-$("#company-help-button").addEventListener("click", () => $("#company-help").showModal());
+for (const button of document.querySelectorAll(".help-button")) {
+  button.addEventListener("click", () => document.getElementById(button.dataset.dialog).showModal());
+}
 
 $("#company-form").addEventListener("input", () => {
   setStatus($("#company-status"), "");
@@ -734,7 +736,36 @@ $("#download-button").addEventListener("click", async () => {
 });
 
 // ---------------------------------------------------------------------------
+// Configuration
 
-Promise.all([loadCompany(), loadIcons()]).catch((error) => {
+async function loadSettings() {
+  const settings = await api("GET", "/api/settings");
+  const checkbox = $("#black-as-current-color");
+  checkbox.checked = settings.blackAsCurrentColor;
+  checkbox.disabled = false;
+}
+
+// Saved right away; the icon list is reloaded because the setting changes which icons keep a fixed color.
+$("#black-as-current-color").addEventListener("change", async (event) => {
+  const checkbox = event.target;
+  const status = $("#settings-status");
+  checkbox.disabled = true;
+  setStatus(status, "");
+  try {
+    const settings = await api("PUT", "/api/settings", { blackAsCurrentColor: checkbox.checked });
+    checkbox.checked = settings.blackAsCurrentColor;
+  } catch (error) {
+    checkbox.checked = !checkbox.checked;
+    setStatus(status, error.message, "error");
+    return;
+  } finally {
+    checkbox.disabled = false;
+  }
+  await loadIcons().catch((error) => setStatus($("#icons-status"), error.message, "error"));
+});
+
+// ---------------------------------------------------------------------------
+
+Promise.all([loadCompany(), loadSettings(), loadIcons()]).catch((error) => {
   setStatus($("#icons-status"), `Cannot reach the server: ${error.message}`, "error");
 });

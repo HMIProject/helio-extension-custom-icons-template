@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { projectRoot } from "./company.mjs";
 import { UserError } from "./errors.mjs";
+import { blackToCurrentColor } from "./svg-colors.mjs";
 
 export const defaultSvgDir = path.join(projectRoot, "src", "svg");
 export const defaultIconsFile = path.join(projectRoot, "src", "icons.tsx");
@@ -136,11 +137,12 @@ export function ensureSvgNamespace(svgText) {
   return `${prolog}<svg xmlns="${SVG_NAMESPACE}"${attributes}${end}${svgText.slice(whole.length)}`;
 }
 
-export function usesCurrentColor(svgText) {
-  return /currentColor/i.test(svgText);
+/** Whether the built icon takes on the text color; with `blackAsCurrentColor` black counts as well. */
+export function usesCurrentColor(svgText, { blackAsCurrentColor = false } = {}) {
+  return /currentColor/i.test(blackAsCurrentColor ? blackToCurrentColor(svgText) : svgText);
 }
 
-/** usesCurrentColor per "<path>@<version>" from the last listIcons call, so unchanged files are not read again. */
+/** usesCurrentColor per "<path>@<version>@<setting>" from the last listIcons call, so unchanged files are not read again. */
 let colorCache = new Map();
 
 /**
@@ -148,14 +150,15 @@ let colorCache = new Map();
  * use it to cache previews and reload only icons that were replaced. File
  * contents are only read for new or changed files.
  */
-export function listIcons(svgDir = defaultSvgDir) {
+export function listIcons(svgDir = defaultSvgDir, { blackAsCurrentColor = false } = {}) {
   const nextCache = new Map();
   const icons = svgFileNames(svgDir).map((fileName) => {
     const filePath = path.join(svgDir, fileName);
     const { mtimeMs, size } = fs.statSync(filePath);
     const version = `${Math.round(mtimeMs)}-${size}`;
-    const cacheKey = `${filePath}@${version}`;
-    const currentColor = colorCache.get(cacheKey) ?? usesCurrentColor(fs.readFileSync(filePath, "utf8"));
+    const cacheKey = `${filePath}@${version}@${blackAsCurrentColor}`;
+    const currentColor =
+      colorCache.get(cacheKey) ?? usesCurrentColor(fs.readFileSync(filePath, "utf8"), { blackAsCurrentColor });
     nextCache.set(cacheKey, currentColor);
     return { ...toEntry(fileName), usesCurrentColor: currentColor, version };
   });

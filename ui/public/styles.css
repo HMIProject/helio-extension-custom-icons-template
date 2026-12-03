@@ -5,17 +5,20 @@
   --text: #1c1f24;
   --muted: #5d6470;
   --border: #d9dde3;
-  --accent: #1f6feb;
-  --accent-text: #ffffff;
+  /* --accent fills (primary button, checkboxes); --accent-strong is for text and
+     borders on surfaces, darker in light mode so it stays readable. */
+  --accent: #d977d9;
+  --accent-strong: #a63fa6;
+  --accent-text: #1c1f24;
   --danger: #c62828;
   --danger-text: #ffffff;
   --success: #1b7f3b;
   --success-bg: #e3f4e8;
-  --accent-bg: #e3edfd;
+  --accent-bg: #f8e9f8;
   --warning-bg: #fff4d6;
   --warning-text: #7a5300;
   --subtle-bg: #eef1f5;
-  --focus: #1f6feb55;
+  --focus: #d977d966;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -26,17 +29,18 @@
     --text: #e6e8eb;
     --muted: #9aa3ae;
     --border: #343a44;
-    --accent: #4c8dff;
-    --accent-text: #0b0d10;
+    --accent: #d977d9;
+    --accent-strong: #d977d9;
+    --accent-text: #14161a;
     --danger: #ff6b6b;
     --danger-text: #0b0d10;
     --success: #4cc27a;
     --success-bg: #183524;
-    --accent-bg: #1a2a45;
+    --accent-bg: #3a2540;
     --warning-bg: #3b3017;
     --warning-text: #f2c96b;
     --subtle-bg: #262a32;
-    --focus: #4c8dff66;
+    --focus: #d977d980;
     }
 }
 
@@ -132,8 +136,8 @@ code {
 
 /* Forms */
 
-/* Help button in the top right corner. */
-.company-card {
+/* Help button in the top right corner of a card. */
+.card-with-help {
   position: relative;
 }
 
@@ -155,7 +159,7 @@ button.icon-button {
 }
 
 button.icon-button:hover {
-  color: var(--accent);
+  color: var(--accent-strong);
   background: var(--subtle-bg);
 }
 
@@ -249,8 +253,8 @@ button.primary,
 button.secondary,
 .button.secondary {
   background: transparent;
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--accent-strong);
+  color: var(--accent-strong);
   font-weight: 600;
 }
 
@@ -275,7 +279,7 @@ button.secondary:disabled {
   background: none;
   padding: 2px 4px;
   font-size: 13px;
-  color: var(--accent);
+  color: var(--accent-strong);
 }
 
 .status {
@@ -420,7 +424,7 @@ button.menu-item:hover {
 }
 
 .filter-menu .menu-item[aria-pressed="true"] {
-  color: var(--accent);
+  color: var(--accent-strong);
   font-weight: 600;
 }
 
@@ -451,7 +455,7 @@ button.menu-item:hover {
 }
 
 .drop-zone.active {
-  border-color: var(--accent);
+  border-color: var(--accent-strong);
   background: var(--subtle-bg);
 }
 
@@ -526,7 +530,7 @@ button.menu-item:hover {
 
 .chip-replace {
   background: var(--accent-bg);
-  color: var(--accent);
+  color: var(--accent-strong);
 }
 
 /* Checkbox in the top-left corner of the preview; the whole corner is clickable. */
@@ -549,8 +553,8 @@ button.menu-item:hover {
 }
 
 .icon-card.selected {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  border-color: var(--accent-strong);
+  box-shadow: 0 0 0 1px var(--accent-strong);
 }
 
 .selection-bar {
@@ -560,6 +564,31 @@ button.menu-item:hover {
   align-items: center;
   gap: 8px 16px;
   min-height: 36px;
+}
+
+.checkbox-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.checkbox-field input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* Only used for errors; takes no space while empty. */
+.settings-status {
+  margin: 8px 0 0;
+}
+
+.settings-status:empty {
+  display: none;
 }
 
 .select-all {
@@ -713,6 +742,10 @@ button.danger {
 
 .help-section li + li {
   margin-top: 6px;
+}
+
+.dialog .help-note {
+  margin-top: 16px;
 }
 
 .dialog .help-example {
