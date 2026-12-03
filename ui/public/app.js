@@ -114,17 +114,6 @@ async function loadCompany() {
   renderCompany(await api("GET", "/api/company"));
 }
 
-/** Shows the confirmation dialog; resolves to true if the user confirms. */
-function confirmNamespaceChange(preview) {
-  const dialog = $("#company-dialog");
-  $("#dialog-old-name").textContent = savedCompany.companyDomain;
-  $("#dialog-new-name").textContent = preview.companyDomain;
-  $("#dialog-old-namespace").textContent = savedCompany.namespace;
-  $("#dialog-new-namespace").textContent = preview.namespace;
-  $("#dialog-new-output").textContent = preview.outputFile;
-  return openDialog(dialog);
-}
-
 $("#company-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const status = $("#company-status");
@@ -136,7 +125,7 @@ $("#company-form").addEventListener("submit", async (event) => {
     const preview = await api("POST", "/api/company/preview", company);
     // Only warn when a valid namespace already exists and would change.
     if (savedCompany?.namespace && preview.namespace !== savedCompany.namespace) {
-      if (!(await confirmNamespaceChange(preview))) return;
+      if (!(await openDialog($("#company-dialog")))) return;
     }
     setStatus(status, "");
     renderCompany(await api("PUT", "/api/company", company));

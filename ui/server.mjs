@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import {
-  describeCompany,
+  deriveCompany,
   outputFileName,
   projectRoot,
   readCompanyConfig,
@@ -170,10 +170,10 @@ async function handleApi(req, res, url) {
     }
   }
 
-  // Derived values without saving them, so the UI can show what a change
-  // would do before the user confirms it.
+  // Derived values without saving them, so the UI can warn before a change
+  // of the namespace is saved.
   if (pathname === "/api/company/preview" && method === "POST") {
-    return send(res, 200, describeCompany(await readJsonBody(req)));
+    return send(res, 200, deriveCompany(await readJsonBody(req)));
   }
 
   if (pathname === "/api/icons" && method === "GET") return send(res, 200, listIcons());

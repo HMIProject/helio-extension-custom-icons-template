@@ -658,33 +658,13 @@ button.danger {
   margin: 0 0 12px;
 }
 
-/* Namespace and output file in the domain change dialog. */
-.change-summary {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 4px 16px;
-  margin: 0 0 16px;
-  padding: 12px 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
+.dialog-list {
+  margin: 0 0 12px;
+  padding-left: 20px;
 }
 
-.change-summary dt {
-  color: var(--muted);
-}
-
-.change-summary dd {
-  margin: 0;
-  min-width: 0;
-}
-
-@media (max-width: 520px) {
-  .change-summary {
-    grid-template-columns: 1fr;
-  }
-  .change-summary dd {
-    margin-bottom: 8px;
-  }
+.dialog-list li + li {
+  margin-top: 6px;
 }
 
 .warning-box {

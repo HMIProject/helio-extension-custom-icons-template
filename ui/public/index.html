@@ -99,31 +99,17 @@
     <dialog id="company-dialog" class="dialog" aria-labelledby="company-dialog-title">
       <form method="dialog">
         <h2 id="company-dialog-title">Change company domain?</h2>
-        <p>
-          You are about to change the company domain from <strong id="dialog-old-name"></strong> to
-          <strong id="dialog-new-name"></strong>. This also changes the namespace:
-        </p>
-        <dl class="change-summary">
-          <dt>Namespace</dt>
-          <dd><code id="dialog-old-namespace"></code> → <code id="dialog-new-namespace"></code></dd>
-          <dt>Output file</dt>
-          <dd><code id="dialog-new-output"></code></dd>
-        </dl>
-        <div class="warning-box">
-          <p><strong>What this means</strong></p>
-          <ul>
-            <li>HELIO identifies your icons by namespace and icon name. With a new namespace, HELIO treats the next build as a <strong>different extension</strong>.</li>
-            <li>Icons from this extension that are already used in existing HELIO projects <strong>will no longer be found</strong> there. You would have to select them again in every project.</li>
-            <li>Files built earlier in <code>lib/</code> are kept. Load the newly built file in HELIO.</li>
-          </ul>
-        </div>
+        <p><strong>What this means</strong></p>
+        <ul class="dialog-list">
+          <li>HELIO identifies your icons by namespace and icon name. With a new namespace, HELIO treats the next build as a <strong>different extension</strong>.</li>
+          <li>Icons from this extension that are already used in existing HELIO projects <strong>will no longer be found</strong> there. You would have to select them again in every project.</li>
+        </ul>
         <p class="muted small">
-          Tip: Changing only the display name keeps the namespace and does not show this dialog.
-          The same applies to writing the domain differently, e.g. with <code>https://</code>, <code>www.</code> or capital letters.
+          Tip: Changing only the display name keeps the namespace.
         </p>
         <div class="dialog-actions">
           <button value="cancel" autofocus>Cancel</button>
-          <button value="confirm" class="danger">Change company domain</button>
+          <button value="confirm" class="primary">Change company domain</button>
         </div>
       </form>
     </dialog>

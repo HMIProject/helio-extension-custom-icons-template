@@ -121,12 +121,6 @@ export function readCompanyConfig(file = configFile) {
   }
 }
 
-/** deriveCompany plus the path of the built file. */
-export function describeCompany(values) {
-  const company = deriveCompany(values);
-  return { ...company, outputFile: outputFileName(company.companySlug) };
-}
-
 /**
  * The saved settings for the web interface: all derived values if the config
  * is valid, otherwise the raw values with `namespace` set to null and
