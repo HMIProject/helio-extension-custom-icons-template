@@ -45,7 +45,10 @@ Then open http://localhost:5178 (use `PORT=5179 npm run ui` for a different port
 - select several icons (checkboxes, Shift-click for a range, or “Select all” for everything that matches the
   current search and filter) and delete them in one go,
 - set the company domain and display name,
-- build the extension. The result is written to the `lib` folder.
+- choose whether black counts as `currentColor` (Configuration). When enabled, black parts of the icons and shapes
+  without a fill take on the text color in HELIO, like parts with `fill="currentColor"`. Content of masks stays unchanged.
+  The setting is stored as `"blackAsCurrentColor": true` in `company.config.json` and applied by the build,
+- download the extension. Each download builds it with the saved settings; the file is also written to the `lib` folder.
 
 The interface only runs on your own computer (it listens on `127.0.0.1`) and works directly on the files in this repository:
 icons are stored in `src/svg`, the company settings in `company.config.json`. Commit these changes like any other change.

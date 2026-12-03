@@ -1,29 +1,37 @@
 const $ = (selector) => document.querySelector(selector);
 
-const RENAME_WARNING =
-  "HELIO references icons by their name. If this icon is already used in HELIO projects, " +
-  "it will no longer be found there after renaming.";
-
 let icons = [];
+/** Current value of the filter menu: "all", "changed" or "fixed". */
+let iconFilter = "all";
 
 // ---------------------------------------------------------------------------
 // API
 
-async function api(method, url, body) {
+/** Sends a request and throws the server's error message if it fails. */
+async function request(method, url, body) {
   const options = { method, headers: {} };
   if (method !== "GET") {
+    // The server requires JSON for all requests that change something.
     options.headers["Content-Type"] = "application/json";
     options.body = JSON.stringify(body ?? {});
   }
   const response = await fetch(url, options);
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || `Error ${response.status}`);
-  return data;
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || `Error ${response.status}`);
+  }
+  return response;
+}
+
+/** Like request(), but returns the parsed JSON body. */
+async function api(method, url, body) {
+  return (await request(method, url, body)).json().catch(() => ({}));
 }
 
 function setStatus(element, message, kind = "") {
   element.textContent = message;
-  element.className = `status ${kind}`.trim();
+  element.classList.remove("error", "success");
+  if (kind) element.classList.add(kind);
 }
 
 /** Replaces the children of `list` with one <li> per text. */
@@ -53,6 +61,27 @@ function openDialog(dialog) {
 }
 
 // ---------------------------------------------------------------------------
+// Menus (filter and upload): a <details> with a list of buttons. A menu closes
+// after choosing an entry, on a click outside and on Escape.
+
+for (const menu of document.querySelectorAll(".menu-button")) {
+  menu.querySelector(".menu").addEventListener("click", (event) => {
+    if (event.target.closest(".menu-item")) menu.open = false;
+  });
+  menu.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && menu.open) {
+      menu.open = false;
+      menu.querySelector("summary").focus();
+    }
+  });
+}
+document.addEventListener("click", (event) => {
+  for (const menu of document.querySelectorAll(".menu-button[open]")) {
+    if (!menu.contains(event.target)) menu.open = false;
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Company
 
 /** Last saved state, used to detect namespace changes. */
@@ -62,27 +91,27 @@ function renderCompany(info) {
   savedCompany = info;
   $("#company-domain").value = info.companyDomain;
   $("#display-name").value = info.displayName;
-  $("#display-name").placeholder = info.companyName ?? "";
-  $("#preview-category").textContent = info.companyName ?? "–";
-  $("#preview-namespace").textContent = info.namespace ?? "–";
-  $("#preview-output").textContent = info.outputFile ?? "–";
+  updateSaveButton();
   // E.g. an invalid domain or a config from an earlier version.
   if (info.problem) setStatus($("#company-status"), info.problem, "error");
 }
 
-async function loadCompany() {
-  renderCompany(await api("GET", "/api/company"));
+/** True while the company form differs from the saved state. */
+function companyChanged() {
+  return (
+    $("#company-domain").value.trim() !== (savedCompany?.companyDomain ?? "") ||
+    $("#display-name").value.trim() !== (savedCompany?.displayName ?? "")
+  );
 }
 
-/** Shows the confirmation dialog; resolves to true if the user confirms. */
-function confirmNamespaceChange(preview) {
-  const dialog = $("#company-dialog");
-  $("#dialog-old-name").textContent = savedCompany.companyDomain;
-  $("#dialog-new-name").textContent = preview.companyDomain;
-  $("#dialog-old-namespace").textContent = savedCompany.namespace;
-  $("#dialog-new-namespace").textContent = preview.namespace;
-  $("#dialog-new-output").textContent = preview.outputFile;
-  return openDialog(dialog);
+/** Save is only enabled with unsaved changes; the download then waits for them. */
+function updateSaveButton() {
+  $("#company-save").disabled = !companyChanged();
+  updateDownloadButton();
+}
+
+async function loadCompany() {
+  renderCompany(await api("GET", "/api/company"));
 }
 
 $("#company-form").addEventListener("submit", async (event) => {
@@ -96,20 +125,22 @@ $("#company-form").addEventListener("submit", async (event) => {
     const preview = await api("POST", "/api/company/preview", company);
     // Only warn when a valid namespace already exists and would change.
     if (savedCompany?.namespace && preview.namespace !== savedCompany.namespace) {
-      if (!(await confirmNamespaceChange(preview))) {
-        setStatus(status, "Not saved. The company domain was not changed.");
-        return;
-      }
+      if (!(await openDialog($("#company-dialog")))) return;
     }
+    setStatus(status, "");
     renderCompany(await api("PUT", "/api/company", company));
-    setStatus(status, "Saved.", "success");
   } catch (error) {
     setStatus(status, error.message, "error");
   }
 });
 
+for (const button of document.querySelectorAll(".help-button")) {
+  button.addEventListener("click", () => document.getElementById(button.dataset.dialog).showModal());
+}
+
 $("#company-form").addEventListener("input", () => {
-  setStatus($("#company-status"), "Not saved yet.");
+  setStatus($("#company-status"), "");
+  updateSaveButton();
 });
 
 // ---------------------------------------------------------------------------
@@ -121,8 +152,8 @@ const PAGE_SIZE = 240;
 const BATCH_MAX_FILES = 400;
 const BATCH_MAX_BYTES = 4 * 1024 * 1024;
 
-/** fileName -> "new" | "updated" for the most recent upload or replace. */
-let lastChanges = new Map();
+/** File names added or replaced by the most recent upload or replace. */
+let lastChanges = new Set();
 let visibleCount = PAGE_SIZE;
 let uploadRunning = false;
 
@@ -149,7 +180,7 @@ function iconUrl(icon) {
 
 function filteredIcons() {
   const query = $("#icon-search").value.trim().toLowerCase();
-  const filter = $("#icon-filter").value;
+  const filter = iconFilter;
   return icons.filter((icon) => {
     if (filter === "changed" && !lastChanges.has(icon.fileName)) return false;
     if (filter === "fixed" && icon.usesCurrentColor) return false;
@@ -162,19 +193,13 @@ function createCard(icon) {
   card.dataset.file = icon.fileName;
   card.querySelector("img").src = iconUrl(icon);
   card.querySelector(".icon-name").value = baseName(icon.fileName);
-  card.querySelector(".helio-name").textContent = `In HELIO: ${icon.iconName}`;
   card.querySelector(".fixed-badge").hidden = icon.usesCurrentColor;
   const checkbox = card.querySelector(".select-icon");
   checkbox.checked = selection.has(icon.fileName);
   checkbox.setAttribute("aria-label", `Select ${baseName(icon.fileName)}`);
+  card.querySelector(".replace").setAttribute("aria-label", `Replace ${baseName(icon.fileName)}`);
+  card.querySelector(".delete").setAttribute("aria-label", `Delete ${baseName(icon.fileName)}`);
   card.classList.toggle("selected", checkbox.checked);
-  const change = lastChanges.get(icon.fileName);
-  const changeBadge = card.querySelector(".change-badge");
-  changeBadge.hidden = !change;
-  if (change) {
-    changeBadge.textContent = change;
-    changeBadge.classList.add(change === "new" ? "badge-new" : "badge-updated");
-  }
   return card;
 }
 
@@ -203,7 +228,7 @@ function renderIcons({ append = false } = {}) {
   $("#show-more-wrapper").hidden = shown >= matches.length;
   $("#show-more-info").textContent = `Showing ${shown} of ${matches.length}`;
   $("#show-more").textContent = `Show ${Math.min(PAGE_SIZE, matches.length - shown)} more`;
-  $("#build-button").disabled = icons.length === 0;
+  updateDownloadButton();
   updateSelectionBar();
 }
 
@@ -211,7 +236,7 @@ async function loadIcons() {
   icons = await api("GET", "/api/icons");
   // Forget changes and selections for icons that no longer exist.
   const existing = new Set(icons.map((icon) => icon.fileName));
-  for (const fileName of lastChanges.keys()) if (!existing.has(fileName)) lastChanges.delete(fileName);
+  for (const fileName of lastChanges) if (!existing.has(fileName)) lastChanges.delete(fileName);
   for (const fileName of selection) if (!existing.has(fileName)) selection.delete(fileName);
   renderIcons();
 }
@@ -236,9 +261,10 @@ function updateSelectionBar() {
     ? `${selection.size} selected${hidden ? ` (${hidden} not shown by the current search or filter)` : ""}`
     : "";
   $("#clear-selection").hidden = selection.size === 0;
+  // Bulk actions only appear while something is selected.
   const deleteButton = $("#delete-selected");
-  deleteButton.disabled = selection.size === 0;
-  deleteButton.textContent = selection.size ? `Delete ${plural(selection.size, "icon")}` : "Delete selected";
+  deleteButton.hidden = selection.size === 0;
+  deleteButton.textContent = `Delete ${plural(selection.size, "icon")}`;
 }
 
 /** Updates checkboxes of the rendered cards without rebuilding them. */
@@ -273,7 +299,7 @@ $("#select-all").addEventListener("change", (event) => {
 });
 $("#clear-selection").addEventListener("click", clearSelection);
 document.addEventListener("keydown", (event) => {
-  const typing = event.target.closest?.("input:not([type=checkbox]), select, textarea");
+  const typing = event.target.closest?.("input:not([type=checkbox]), textarea");
   if (event.key === "Escape" && selection.size && !typing && !document.querySelector("dialog[open]")) clearSelection();
 });
 
@@ -325,7 +351,16 @@ $("#icon-search").addEventListener("input", () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(showFirstPage, 120);
 });
-$("#icon-filter").addEventListener("change", showFirstPage);
+for (const item of $("#filter-menu").querySelectorAll(".menu-item")) {
+  item.addEventListener("click", () => {
+    iconFilter = item.dataset.filter;
+    for (const other of $("#filter-menu").querySelectorAll(".menu-item")) {
+      other.setAttribute("aria-pressed", String(other === item));
+    }
+    $("#filter-label").textContent = item.textContent;
+    showFirstPage();
+  });
+}
 $("#show-more").addEventListener("click", () => {
   visibleCount += PAGE_SIZE;
   renderIcons({ append: true });
@@ -341,16 +376,9 @@ async function renameFromInput(input) {
     input.value = oldName;
     return;
   }
-  if (!confirm(`Rename “${oldName}” to “${newName}”?\n\n${RENAME_WARNING}`)) {
-    input.value = oldName;
-    return;
-  }
   try {
     const entry = await api("PATCH", `/api/icons/${encodeURIComponent(fileName)}`, { name: newName });
-    if (lastChanges.has(fileName)) {
-      lastChanges.set(entry.fileName, lastChanges.get(fileName));
-      lastChanges.delete(fileName);
-    }
+    if (lastChanges.delete(fileName)) lastChanges.add(entry.fileName);
     setStatus($("#icons-status"), `Renamed to “${newName}”.`, "success");
     await loadIcons();
   } catch (error) {
@@ -413,7 +441,7 @@ $("#replace-input").addEventListener("change", async (event) => {
   const status = $("#icons-status");
   try {
     const result = await api("PUT", `/api/icons/${encodeURIComponent(fileName)}`, { svg: await file.text() });
-    if (result.changed) lastChanges.set(fileName, "updated");
+    if (result.changed) lastChanges.add(fileName);
     await loadIcons();
     if (result.changed) {
       setStatus(status, `Replaced “${baseName(fileName)}” with ${file.name}.`, "success");
@@ -554,6 +582,7 @@ function reviewUpload(groups) {
 
 function setUploadBusy(busy) {
   uploadRunning = busy;
+  if (busy) $("#upload-menu").open = false;
   document.querySelectorAll(".upload-input").forEach((input) => (input.disabled = busy));
   document.querySelectorAll(".upload-button").forEach((label) => label.classList.toggle("disabled", busy));
   $("#drop-zone").classList.toggle("disabled", busy);
@@ -600,10 +629,7 @@ async function uploadFiles(fileList) {
     );
     const done = groupResults(results);
 
-    lastChanges = new Map([
-      ...done.add.map((result) => [result.fileName, "new"]),
-      ...done.replace.map((result) => [result.fileName, "updated"]),
-    ]);
+    lastChanges = new Set([...done.add, ...done.replace].map((result) => result.fileName));
     await loadIcons();
 
     const parts = [];
@@ -626,6 +652,11 @@ async function uploadFiles(fileList) {
   } finally {
     setUploadBusy(false);
   }
+}
+
+// The upload menu closes after choosing an entry, on a click outside and on Escape.
+for (const item of $("#upload-menu").querySelectorAll(".menu-item")) {
+  item.addEventListener("click", () => document.getElementById(item.dataset.input).click());
 }
 
 for (const id of ["#file-input", "#folder-input"]) {
@@ -657,34 +688,84 @@ window.addEventListener("dragover", (event) => event.preventDefault());
 window.addEventListener("drop", (event) => event.preventDefault());
 
 // ---------------------------------------------------------------------------
-// Build
+// Download
 
-$("#build-button").addEventListener("click", async () => {
-  const button = $("#build-button");
-  const status = $("#build-status");
-  const logWrapper = $("#build-log-wrapper");
+let downloadRunning = false;
+
+/** The download builds with the saved settings, so it needs a valid, saved company and icons. */
+function updateDownloadButton() {
+  const button = $("#download-button");
+  let reason = "";
+  if (companyChanged()) reason = "Save your company settings first.";
+  else if (!savedCompany?.namespace) reason = "Enter a valid company domain first.";
+  else if (icons.length === 0) reason = "Upload icons first.";
+  button.disabled = downloadRunning || reason !== "";
+  $("#download-wrapper").title = reason;
+}
+
+/** Saves `blob` as a file via a temporary link. */
+function saveBlob(blob, fileName) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Builds the extension with the saved settings and downloads the result.
+$("#download-button").addEventListener("click", async () => {
+  const button = $("#download-button");
+  const status = $("#download-status");
+  downloadRunning = true;
   button.disabled = true;
-  setStatus(status, "Building …");
+  button.textContent = "Building …";
+  setStatus(status, "");
   try {
-    const result = await api("POST", "/api/build");
-    $("#build-log").textContent = result.log ?? "";
-    logWrapper.hidden = !result.log;
-    if (result.ok) {
-      setStatus(status, `Done: ${result.outputFile}`, "success");
-      logWrapper.open = false;
-    } else {
-      setStatus(status, "Build failed. See the build log for details.", "error");
-      logWrapper.open = true;
-    }
+    const response = await request("POST", "/api/extension");
+    const disposition = response.headers.get("Content-Disposition") ?? "";
+    const fileName = disposition.match(/filename="([^"]+)"/)?.[1] ?? "extension.js";
+    saveBlob(await response.blob(), fileName);
   } catch (error) {
     setStatus(status, error.message, "error");
   } finally {
-    button.disabled = icons.length === 0;
+    downloadRunning = false;
+    button.textContent = "Download extension";
+    updateDownloadButton();
   }
 });
 
 // ---------------------------------------------------------------------------
+// Configuration
 
-Promise.all([loadCompany(), loadIcons()]).catch((error) => {
+async function loadSettings() {
+  const settings = await api("GET", "/api/settings");
+  const checkbox = $("#black-as-current-color");
+  checkbox.checked = settings.blackAsCurrentColor;
+  checkbox.disabled = false;
+}
+
+// Saved right away; the icon list is reloaded because the setting changes which icons keep a fixed color.
+$("#black-as-current-color").addEventListener("change", async (event) => {
+  const checkbox = event.target;
+  const status = $("#settings-status");
+  checkbox.disabled = true;
+  setStatus(status, "");
+  try {
+    const settings = await api("PUT", "/api/settings", { blackAsCurrentColor: checkbox.checked });
+    checkbox.checked = settings.blackAsCurrentColor;
+  } catch (error) {
+    checkbox.checked = !checkbox.checked;
+    setStatus(status, error.message, "error");
+    return;
+  } finally {
+    checkbox.disabled = false;
+  }
+  await loadIcons().catch((error) => setStatus($("#icons-status"), error.message, "error"));
+});
+
+// ---------------------------------------------------------------------------
+
+Promise.all([loadCompany(), loadSettings(), loadIcons()]).catch((error) => {
   setStatus($("#icons-status"), `Cannot reach the server: ${error.message}`, "error");
 });

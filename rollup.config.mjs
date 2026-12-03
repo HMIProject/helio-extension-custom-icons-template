@@ -6,12 +6,15 @@ import commonjs from '@rollup/plugin-commonjs';
 import svgr from "@svgr/rollup";
 import { outputFileName, readCompanyConfig, readPackageVersion } from './scripts/company.mjs';
 import { defaultSvgDir, generateIconsFile } from './scripts/icons.mjs';
+import { readSettings } from './scripts/settings.mjs';
+import { blackToCurrentColorPlugin } from './scripts/svg-colors.mjs';
 
 
 // Everything is derived from `companyDomain` (and the optional `displayName`)
 // in company.config.json, see scripts/company.mjs.
 const { companyName, companySlug, namespace } = readCompanyConfig();
 const version = readPackageVersion();
+const { blackAsCurrentColor } = readSettings();
 
 /**
  * Regenerates src/icons.tsx from src/svg at the start of every build, so
@@ -55,6 +58,15 @@ export default {
     svgr({
       icon: true,
       typescript: true,
+      // svgr's default svgo config for `icon: true`, optionally with black as currentColor.
+      // The plugin runs first, before svgo removes fills that equal the default (black).
+      svgoConfig: {
+        plugins: [
+          ...(blackAsCurrentColor ? [blackToCurrentColorPlugin] : []),
+          { name: 'preset-default', params: { overrides: { removeViewBox: false } } },
+          'prefixIds',
+        ],
+      },
     }),
 
     typescript({}),

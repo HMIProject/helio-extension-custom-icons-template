@@ -1,5 +1,5 @@
-// Local web interface for managing icons, the company domain and building the
-// extension. Start with `npm run ui`. Binds to 127.0.0.1 only.
+// Local web interface for managing icons, the company domain and downloading
+// the extension. Start with `npm run ui`. Binds to 127.0.0.1 only.
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import {
-  describeCompany,
+  deriveCompany,
   outputFileName,
   projectRoot,
   readCompanyConfig,
@@ -15,6 +15,7 @@ import {
   writeCompanyConfig,
 } from "../scripts/company.mjs";
 import { UserError } from "../scripts/errors.mjs";
+import { readSettings, writeSettings } from "../scripts/settings.mjs";
 import {
   applyUpload,
   deleteIcons,
@@ -125,6 +126,7 @@ function runRollup() {
   });
 }
 
+/** Builds the extension and returns the path of the output file relative to the project root. */
 async function build() {
   if (buildRunning) throw new UserError("A build is already running.", 409);
   if (!fs.existsSync(rollupBin)) {
@@ -134,8 +136,12 @@ async function build() {
   buildRunning = true;
   try {
     const { code, log } = await runRollup();
-    const ok = code === 0 && fs.existsSync(path.join(projectRoot, outputFile));
-    return { ok, log: stripVTControlCharacters(log).trim(), outputFile: ok ? outputFile : null };
+    if (code !== 0 || !fs.existsSync(path.join(projectRoot, outputFile))) {
+      // The log can be long, so it goes to the terminal instead of the page.
+      console.error(`Build failed:\n${stripVTControlCharacters(log).trim()}`);
+      throw new UserError("Build failed. See the terminal running the UI for details.", 500);
+    }
+    return outputFile;
   } finally {
     buildRunning = false;
   }
@@ -165,13 +171,18 @@ async function handleApi(req, res, url) {
     }
   }
 
-  // Derived values without saving them, so the UI can show what a change
-  // would do before the user confirms it.
+  // Derived values without saving them, so the UI can warn before a change
+  // of the namespace is saved.
   if (pathname === "/api/company/preview" && method === "POST") {
-    return send(res, 200, describeCompany(await readJsonBody(req)));
+    return send(res, 200, deriveCompany(await readJsonBody(req)));
   }
 
-  if (pathname === "/api/icons" && method === "GET") return send(res, 200, listIcons());
+  if (pathname === "/api/settings") {
+    if (method === "GET") return send(res, 200, readSettings());
+    if (method === "PUT") return send(res, 200, writeSettings(await readJsonBody(req)));
+  }
+
+  if (pathname === "/api/icons" && method === "GET") return send(res, 200, listIcons(undefined, readSettings()));
 
   // Batch upload in two steps: "plan" shows what would happen (new, replace,
   // unchanged, error) without writing; "upload" applies it.
@@ -204,9 +215,11 @@ async function handleApi(req, res, url) {
     if (method === "PATCH") return send(res, 200, renameIcon(fileName, (await readJsonBody(req)).name));
   }
 
-  if (pathname === "/api/build" && method === "POST") {
-    // Always 200: a failed build is a normal result; `ok` and `log` describe it.
-    return send(res, 200, await build());
+  // Builds with the saved settings and responds with the extension file.
+  if (pathname === "/api/extension" && method === "POST") {
+    const outputFile = await build();
+    res.setHeader("Content-Disposition", `attachment; filename="${path.basename(outputFile)}"`);
+    return send(res, 200, fs.readFileSync(path.join(projectRoot, outputFile)), "text/javascript; charset=utf-8");
   }
 
   throw new UserError("Not found.", 404);
