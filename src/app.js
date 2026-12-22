@@ -1,32 +1,68 @@
+// The page itself. Everything runs in the browser: icons and settings are kept
+// in IndexedDB (storage.js) and the extension is built here (extension.js).
+import { DEFAULT_VERSION, deriveCompany } from "./company.js";
+import { UserError } from "./errors.js";
+import { buildExtension } from "./extension.js";
+import { applyUpload, listIcons, planUpload, renameIcon, replaceIcon } from "./icons.js";
+import { loadAll, onExternalChange, openStorage, saveIcons, saveSettings } from "./storage.js";
+
 const $ = (selector) => document.querySelector(selector);
 
+/** Saved icons: file name -> SVG text. Only changed through changeIcons(). */
+let iconFiles = new Map();
+/** Saved settings: companyDomain, displayName, version, blackAsCurrentColor. */
+let settings = {};
+/** The icon list derived from iconFiles, see listIcons(). */
 let icons = [];
 /** Current value of the filter menu: "all", "changed" or "fixed". */
 let iconFilter = "all";
 
 // ---------------------------------------------------------------------------
-// API
+// Saved data
 
-/** Sends a request and throws the server's error message if it fails. */
-async function request(method, url, body) {
-  const options = { method, headers: {} };
-  if (method !== "GET") {
-    // The server requires JSON for all requests that change something.
-    options.headers["Content-Type"] = "application/json";
-    options.body = JSON.stringify(body ?? {});
-  }
-  const response = await fetch(url, options);
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({}));
-    throw new Error(data.error || `Error ${response.status}`);
-  }
-  return response;
+/** The last save or reload. Each one waits for the one before, so none overwrites another. */
+let pending = Promise.resolve();
+
+function enqueue(task) {
+  const result = pending.then(task);
+  pending = result.catch(() => {});
+  return result;
 }
 
-/** Like request(), but returns the parsed JSON body. */
-async function api(method, url, body) {
-  return (await request(method, url, body)).json().catch(() => ({}));
+/** Applies `change` to a copy of the icons and saves it. If saving fails, nothing changes. */
+function changeIcons(change) {
+  return enqueue(async () => {
+    const next = new Map(iconFiles);
+    const result = change(next);
+    await saveIcons(iconFiles, next);
+    iconFiles = next;
+    return result;
+  });
 }
+
+function changeSettings(changes) {
+  return enqueue(async () => {
+    await saveSettings(changes);
+    settings = { ...settings, ...changes };
+  });
+}
+
+/** Reads everything from the browser's storage and shows it. */
+function loadSaved() {
+  return enqueue(async () => {
+    // Keep what the user is typing when another tab saved something.
+    const keepInput = companyChanged();
+    const saved = await loadAll();
+    iconFiles = saved.icons;
+    settings = saved.settings;
+    renderCompany({ keepInput });
+    $("#black-as-current-color").checked = settings.blackAsCurrentColor === true;
+    refreshIcons();
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
 
 function setStatus(element, message, kind = "") {
   element.textContent = message;
@@ -84,23 +120,25 @@ document.addEventListener("click", (event) => {
 // ---------------------------------------------------------------------------
 // Company
 
-/** Last saved state, used to detect namespace changes. */
+/** The company derived from the saved settings, or null if no domain is saved yet. */
 let savedCompany = null;
 
-function renderCompany(info) {
-  savedCompany = info;
-  $("#company-domain").value = info.companyDomain;
-  $("#display-name").value = info.displayName;
+function renderCompany({ keepInput = false } = {}) {
+  savedCompany = settings.companyDomain ? deriveCompany(settings) : null;
+  if (!keepInput) {
+    $("#company-domain").value = savedCompany?.companyDomain ?? "";
+    $("#display-name").value = savedCompany?.displayName ?? "";
+    $("#extension-version").value = savedCompany?.version ?? DEFAULT_VERSION;
+  }
   updateSaveButton();
-  // E.g. an invalid domain or a config from an earlier version.
-  if (info.problem) setStatus($("#company-status"), info.problem, "error");
 }
 
 /** True while the company form differs from the saved state. */
 function companyChanged() {
   return (
     $("#company-domain").value.trim() !== (savedCompany?.companyDomain ?? "") ||
-    $("#display-name").value.trim() !== (savedCompany?.displayName ?? "")
+    $("#display-name").value.trim() !== (savedCompany?.displayName ?? "") ||
+    $("#extension-version").value.trim() !== (savedCompany?.version ?? DEFAULT_VERSION)
   );
 }
 
@@ -110,25 +148,23 @@ function updateSaveButton() {
   updateDownloadButton();
 }
 
-async function loadCompany() {
-  renderCompany(await api("GET", "/api/company"));
-}
-
 $("#company-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const status = $("#company-status");
-  const company = {
-    companyDomain: $("#company-domain").value,
-    displayName: $("#display-name").value,
-  };
   try {
-    const preview = await api("POST", "/api/company/preview", company);
-    // Only warn when a valid namespace already exists and would change.
-    if (savedCompany?.namespace && preview.namespace !== savedCompany.namespace) {
+    const company = deriveCompany({
+      companyDomain: $("#company-domain").value,
+      displayName: $("#display-name").value,
+      version: $("#extension-version").value,
+    });
+    // Only warn when a namespace already exists and would change.
+    if (savedCompany && company.namespace !== savedCompany.namespace) {
       if (!(await openDialog($("#company-dialog")))) return;
     }
     setStatus(status, "");
-    renderCompany(await api("PUT", "/api/company", company));
+    const { companyDomain, displayName, version } = company;
+    await changeSettings({ companyDomain, displayName, version });
+    renderCompany();
   } catch (error) {
     setStatus(status, error.message, "error");
   }
@@ -148,9 +184,6 @@ $("#company-form").addEventListener("input", () => {
 
 /** Number of cards rendered at once; more are added with "Show more". */
 const PAGE_SIZE = 240;
-/** Upload batches stay below the server limits (MAX_UPLOAD in ui/server.mjs: 500 files, 32 MB). */
-const BATCH_MAX_FILES = 400;
-const BATCH_MAX_BYTES = 4 * 1024 * 1024;
 
 /** File names added or replaced by the most recent upload or replace. */
 let lastChanges = new Set();
@@ -173,17 +206,16 @@ function baseName(fileName) {
   return fileName.replace(/\.svg$/i, "");
 }
 
+/** Preview as a data URL. Browsers neither run scripts nor load external files in SVGs shown as <img>. */
 function iconUrl(icon) {
-  // `version` changes with the file, so unchanged previews come from the browser cache.
-  return `/api/icons/${encodeURIComponent(icon.fileName)}?v=${encodeURIComponent(icon.version)}`;
+  return `data:image/svg+xml,${encodeURIComponent(icon.svg)}`;
 }
 
 function filteredIcons() {
   const query = $("#icon-search").value.trim().toLowerCase();
-  const filter = iconFilter;
   return icons.filter((icon) => {
-    if (filter === "changed" && !lastChanges.has(icon.fileName)) return false;
-    if (filter === "fixed" && icon.usesCurrentColor) return false;
+    if (iconFilter === "changed" && !lastChanges.has(icon.fileName)) return false;
+    if (iconFilter === "fixed" && icon.usesCurrentColor) return false;
     return !query || icon.fileName.toLowerCase().includes(query) || icon.iconName.toLowerCase().includes(query);
   });
 }
@@ -232,8 +264,9 @@ function renderIcons({ append = false } = {}) {
   updateSelectionBar();
 }
 
-async function loadIcons() {
-  icons = await api("GET", "/api/icons");
+/** Updates the list after icons or settings changed. */
+function refreshIcons() {
+  icons = listIcons(iconFiles, settings);
   // Forget changes and selections for icons that no longer exist.
   const existing = new Set(icons.map((icon) => icon.fileName));
   for (const fileName of lastChanges) if (!existing.has(fileName)) lastChanges.delete(fileName);
@@ -315,30 +348,17 @@ async function deleteFiles(fileNames) {
   if (!(await openDialog($("#delete-dialog")))) return;
 
   const status = $("#icons-status");
-  setStatus(status, `Deleting ${count} …`);
   try {
-    const { results } = await api("POST", "/api/icons/delete", { files: sorted });
-    const deleted = results.filter((result) => result.deleted);
-    const failed = results.filter((result) => !result.deleted);
-    // loadIcons drops deleted icons from the selection.
-    await loadIcons();
-    const errors = failed.map((result) => `${result.fileName}: ${result.error}`);
-    setStatus(
-      status,
-      `Deleted ${plural(deleted.length, "icon")}.${errors.length ? ` Not deleted: ${errors.join(" · ")}` : ""}`,
-      errors.length ? "error" : "success",
-    );
+    await changeIcons((files) => sorted.forEach((fileName) => files.delete(fileName)));
+    // Also drops the deleted icons from the selection.
+    refreshIcons();
+    setStatus(status, `Deleted ${count}.`, "success");
   } catch (error) {
     setStatus(status, error.message, "error");
-    await loadIcons().catch(() => {});
   }
 }
 
 $("#delete-selected").addEventListener("click", () => deleteFiles([...selection]));
-
-function findIcon(fileName) {
-  return icons.find((icon) => icon.fileName === fileName);
-}
 
 // Search and filter start again at the first page.
 function showFirstPage() {
@@ -377,10 +397,10 @@ async function renameFromInput(input) {
     return;
   }
   try {
-    const entry = await api("PATCH", `/api/icons/${encodeURIComponent(fileName)}`, { name: newName });
-    if (lastChanges.delete(fileName)) lastChanges.add(entry.fileName);
+    const newFileName = await changeIcons((files) => renameIcon(fileName, newName, files));
+    if (lastChanges.delete(fileName)) lastChanges.add(newFileName);
     setStatus($("#icons-status"), `Renamed to “${newName}”.`, "success");
-    await loadIcons();
+    refreshIcons();
   } catch (error) {
     input.value = oldName;
     setStatus($("#icons-status"), error.message, "error");
@@ -437,13 +457,14 @@ $("#replace-input").addEventListener("change", async (event) => {
   event.target.value = "";
   const fileName = replaceTarget;
   replaceTarget = null;
-  if (!file || !fileName || !findIcon(fileName)) return;
+  if (!file || !fileName || !iconFiles.has(fileName)) return;
   const status = $("#icons-status");
   try {
-    const result = await api("PUT", `/api/icons/${encodeURIComponent(fileName)}`, { svg: await file.text() });
-    if (result.changed) lastChanges.add(fileName);
-    await loadIcons();
-    if (result.changed) {
+    const svg = await file.text();
+    const changed = await changeIcons((files) => replaceIcon(fileName, svg, files));
+    if (changed) lastChanges.add(fileName);
+    refreshIcons();
+    if (changed) {
       setStatus(status, `Replaced “${baseName(fileName)}” with ${file.name}.`, "success");
     } else {
       setStatus(status, `“${baseName(fileName)}” is unchanged: ${file.name} has the same content.`);
@@ -453,7 +474,7 @@ $("#replace-input").addEventListener("change", async (event) => {
   }
 });
 
-// --- Upload: collect files -> plan -> review -> apply ----------------------
+// --- Adding files: collect -> plan -> review -> apply ----------------------
 
 function isSvgFile(file) {
   return /\.svg$/i.test(file.name) || file.type === "image/svg+xml";
@@ -462,7 +483,12 @@ function isSvgFile(file) {
 /** Reads all files from a dropped folder (and its subfolders). */
 async function filesFromEntry(entry) {
   if (entry.isFile) {
-    return new Promise((resolve) => entry.file((file) => resolve([file]), () => resolve([])));
+    return new Promise((resolve) =>
+      entry.file(
+        (file) => resolve([file]),
+        () => resolve([]),
+      ),
+    );
   }
   if (!entry.isDirectory) return [];
   const reader = entry.createReader();
@@ -478,40 +504,9 @@ async function filesFromEntry(entry) {
 }
 
 async function filesFromDrop(dataTransfer) {
-  const entries = [...dataTransfer.items]
-    .map((item) => item.webkitGetAsEntry?.())
-    .filter(Boolean);
+  const entries = [...dataTransfer.items].map((item) => item.webkitGetAsEntry?.()).filter(Boolean);
   if (entries.length === 0) return [...dataTransfer.files];
   return (await Promise.all(entries.map(filesFromEntry))).flat();
-}
-
-/** Splits files into request-sized batches. */
-function toBatches(files) {
-  const batches = [];
-  let current = [];
-  let bytes = 0;
-  for (const file of files) {
-    const size = file.svg.length * 1.2;
-    if (current.length && (current.length >= BATCH_MAX_FILES || bytes + size > BATCH_MAX_BYTES)) {
-      batches.push(current);
-      current = [];
-      bytes = 0;
-    }
-    current.push(file);
-    bytes += size;
-  }
-  if (current.length) batches.push(current);
-  return batches;
-}
-
-async function postInBatches(url, files, onProgress) {
-  const results = [];
-  for (const batch of toBatches(files)) {
-    const response = await api("POST", url, { files: batch });
-    results.push(...response.results);
-    onProgress?.(results.length, files.length);
-  }
-  return results;
 }
 
 function groupResults(results) {
@@ -591,7 +586,7 @@ function setUploadBusy(busy) {
 async function uploadFiles(fileList) {
   const status = $("#icons-status");
   if (uploadRunning) {
-    setStatus(status, "An upload is already running.", "error");
+    setStatus(status, "Files are already being added.", "error");
     return;
   }
   const svgFiles = [...fileList].filter(isSvgFile);
@@ -605,56 +600,39 @@ async function uploadFiles(fileList) {
     setStatus(status, `Reading ${plural(svgFiles.length, "file")} …`);
     const files = await Promise.all(svgFiles.map(async (file) => ({ name: file.name, svg: await file.text() })));
 
-    setStatus(status, `Checking ${plural(files.length, "file")} …`);
-    const plan = await postInBatches("/api/icons/plan", files, (done, total) =>
-      setStatus(status, `Checking ${done} of ${total} …`),
-    );
-    const groups = groupResults(plan);
+    const groups = groupResults(planUpload(files, iconFiles));
     const toSave = groups.add.length + groups.replace.length;
 
     // Only new icons and no problems: nothing to review, just add them.
     const needsReview = groups.replace.length > 0 || groups.error.length > 0 || toSave === 0;
     // With nothing to save the dialog only offers "Close", so it never confirms.
     if (needsReview && !(await reviewUpload(groups))) {
-      setStatus(status, toSave === 0 ? "Nothing changed." : "Upload cancelled. Nothing was changed.");
+      setStatus(status, toSave === 0 ? "Nothing changed." : "Cancelled. Nothing was changed.");
       return;
     }
 
-    // Send only the files that change something.
-    const changing = new Set([...groups.add, ...groups.replace].map((result) => result.source));
-    const results = await postInBatches(
-      "/api/icons/upload",
-      files.filter((file) => changing.has(file.name)),
-      (done, total) => setStatus(status, `Saving ${done} of ${total} …`),
-    );
-    const done = groupResults(results);
+    const done = groupResults(await changeIcons((iconMap) => applyUpload(files, iconMap)));
 
     lastChanges = new Set([...done.add, ...done.replace].map((result) => result.fileName));
-    await loadIcons();
+    refreshIcons();
 
     const parts = [];
     if (done.add.length) parts.push(`${done.add.length} added`);
     if (done.replace.length) parts.push(`${done.replace.length} replaced`);
-    if (groups.unchanged.length) parts.push(`${groups.unchanged.length} unchanged`);
-    const failed = groups.error.length + done.error.length + done.unchanged.length;
-    if (failed) parts.push(`${failed} skipped`);
-    const errors = done.error.map(describeResult);
+    if (done.unchanged.length) parts.push(`${done.unchanged.length} unchanged`);
+    if (done.error.length) parts.push(`${done.error.length} skipped`);
     setStatus(
       status,
-      `${parts.join(", ")}.${errors.length ? ` ${errors.join(" · ")}` : ""}${
-        lastChanges.size ? " Choose “Changed in last upload” to review them." : ""
-      }`,
-      errors.length ? "error" : "success",
+      `${parts.join(", ")}.${lastChanges.size ? " Choose “Recently changed” to review them." : ""}`,
+      "success",
     );
   } catch (error) {
     setStatus(status, error.message, "error");
-    await loadIcons().catch(() => {});
   } finally {
     setUploadBusy(false);
   }
 }
 
-// The upload menu closes after choosing an entry, on a click outside and on Escape.
 for (const item of $("#upload-menu").querySelectorAll(".menu-item")) {
   item.addEventListener("click", () => document.getElementById(item.dataset.input).click());
 }
@@ -680,8 +658,8 @@ for (const type of ["dragleave", "drop"]) {
 dropZone.addEventListener("drop", async (event) => {
   event.preventDefault();
   // Read the entries synchronously; dataTransfer is cleared after this handler.
-  const pending = filesFromDrop(event.dataTransfer);
-  uploadFiles(await pending);
+  const files = filesFromDrop(event.dataTransfer);
+  uploadFiles(await files);
 });
 // Keep files dropped outside the zone from opening in the browser.
 window.addEventListener("dragover", (event) => event.preventDefault());
@@ -697,8 +675,8 @@ function updateDownloadButton() {
   const button = $("#download-button");
   let reason = "";
   if (companyChanged()) reason = "Save your company settings first.";
-  else if (!savedCompany?.namespace) reason = "Enter a valid company domain first.";
-  else if (icons.length === 0) reason = "Upload icons first.";
+  else if (!savedCompany) reason = "Enter a valid company domain first.";
+  else if (icons.length === 0) reason = "Add icons first.";
   button.disabled = downloadRunning || reason !== "";
   $("#download-wrapper").title = reason;
 }
@@ -722,11 +700,13 @@ $("#download-button").addEventListener("click", async () => {
   button.textContent = "Building …";
   setStatus(status, "");
   try {
-    const response = await request("POST", "/api/extension");
-    const disposition = response.headers.get("Content-Disposition") ?? "";
-    const fileName = disposition.match(/filename="([^"]+)"/)?.[1] ?? "extension.js";
-    saveBlob(await response.blob(), fileName);
+    const { fileName, code } = await buildExtension(iconFiles, savedCompany, {
+      blackAsCurrentColor: settings.blackAsCurrentColor,
+      onProgress: (done, total) => (button.textContent = `Building ${done} of ${total} …`),
+    });
+    saveBlob(new Blob([code], { type: "text/javascript" }), fileName);
   } catch (error) {
+    if (!(error instanceof UserError)) console.error(error);
     setStatus(status, error.message, "error");
   } finally {
     downloadRunning = false;
@@ -738,34 +718,34 @@ $("#download-button").addEventListener("click", async () => {
 // ---------------------------------------------------------------------------
 // Configuration
 
-async function loadSettings() {
-  const settings = await api("GET", "/api/settings");
-  const checkbox = $("#black-as-current-color");
-  checkbox.checked = settings.blackAsCurrentColor;
-  checkbox.disabled = false;
-}
-
-// Saved right away; the icon list is reloaded because the setting changes which icons keep a fixed color.
+// Saved right away; the icon list is updated because the setting changes which icons keep a fixed color.
 $("#black-as-current-color").addEventListener("change", async (event) => {
   const checkbox = event.target;
   const status = $("#settings-status");
-  checkbox.disabled = true;
   setStatus(status, "");
   try {
-    const settings = await api("PUT", "/api/settings", { blackAsCurrentColor: checkbox.checked });
-    checkbox.checked = settings.blackAsCurrentColor;
+    await changeSettings({ blackAsCurrentColor: checkbox.checked });
+    refreshIcons();
   } catch (error) {
     checkbox.checked = !checkbox.checked;
     setStatus(status, error.message, "error");
-    return;
-  } finally {
-    checkbox.disabled = false;
   }
-  await loadIcons().catch((error) => setStatus($("#icons-status"), error.message, "error"));
 });
 
 // ---------------------------------------------------------------------------
+// Start
 
-Promise.all([loadCompany(), loadSettings(), loadIcons()]).catch((error) => {
-  setStatus($("#icons-status"), `Cannot reach the server: ${error.message}`, "error");
-});
+async function start() {
+  const persistent = await openStorage();
+  await loadSaved();
+  $("#storage-warning").hidden = persistent;
+  $("#black-as-current-color").disabled = false;
+  document.querySelectorAll(".upload-input").forEach((input) => (input.disabled = false));
+  if (persistent) onExternalChange(() => loadSaved().catch(showLoadError));
+}
+
+function showLoadError(error) {
+  setStatus($("#icons-status"), `Your saved icons could not be loaded: ${error.message}`, "error");
+}
+
+start().catch(showLoadError);

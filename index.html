@@ -4,11 +4,16 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>HELIO Custom Icons</title>
-    <link rel="stylesheet" href="styles.css" />
+    <!-- "?inline" puts images into the HTML; the Content-Security-Policy does not allow loading image files. -->
+    <link rel="icon" href="/src/favicon.ico?inline" />
+    <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
     <header class="page-header">
-      <h1>HELIO Custom Icons</h1>
+      <h1>
+        <img src="/src/logo.svg?inline" width="39" height="40" alt="HELIO" />
+        Custom Icons
+      </h1>
       <!-- Disabled buttons get no mouse events, so the wrapper carries the tooltip. -->
       <span id="download-wrapper" class="download-wrapper">
         <button id="download-button" type="button" class="primary" disabled>Download extension</button>
@@ -17,9 +22,32 @@
     </header>
 
     <main>
+      <div id="storage-warning" class="warning-box" hidden>
+        <p>
+          Your browser does not allow this page to save data. Your icons will be gone when you close or reload the page.
+        </p>
+      </div>
+
       <section class="card card-with-help" aria-label="Company">
-        <button type="button" class="icon-button help-button" data-dialog="company-help" aria-label="Why are these settings needed?" title="Help" aria-haspopup="dialog">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <button
+          type="button"
+          class="icon-button help-button"
+          data-dialog="company-help"
+          aria-label="Why are these settings needed?"
+          title="Help"
+          aria-haspopup="dialog"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
             <circle cx="12" cy="12" r="10" />
             <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3" />
             <path d="M12 17h.01" />
@@ -28,13 +56,32 @@
         <form id="company-form" class="company-form">
           <label>
             <span>Company domain</span>
-            <input id="company-domain" name="companyDomain" required placeholder="my-company.com" inputmode="url" autocomplete="off" spellcheck="false" />
+            <input
+              id="company-domain"
+              name="companyDomain"
+              required
+              placeholder="my-company.com"
+              inputmode="url"
+              autocomplete="off"
+              spellcheck="false"
+            />
             <small class="muted">For example <code>hmi-project.com</code>.</small>
           </label>
           <label>
             <span>Display name <span class="muted">(optional)</span></span>
-            <input id="display-name" name="displayName" maxlength="100" placeholder="My Company" autocomplete="organization" />
+            <input
+              id="display-name"
+              name="displayName"
+              maxlength="100"
+              placeholder="My Company"
+              autocomplete="organization"
+            />
             <small class="muted">Shown as icon category and extension name.</small>
+          </label>
+          <label>
+            <span>Version</span>
+            <input id="extension-version" name="version" value="1.0.0" placeholder="1.0.0" autocomplete="off" />
+            <small class="muted">Like <code>1.2.0</code>.</small>
           </label>
           <button id="company-save" type="submit" class="secondary company-save" disabled>Save</button>
           <span id="company-status" class="status company-status" role="status"></span>
@@ -42,8 +89,25 @@
       </section>
 
       <section class="card card-with-help" aria-labelledby="config-title">
-        <button type="button" class="icon-button help-button" data-dialog="config-help" aria-label="What does this setting do?" title="Help" aria-haspopup="dialog">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <button
+          type="button"
+          class="icon-button help-button"
+          data-dialog="config-help"
+          aria-label="What does this setting do?"
+          title="Help"
+          aria-haspopup="dialog"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
             <circle cx="12" cy="12" r="10" />
             <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3" />
             <path d="M12 17h.01" />
@@ -57,29 +121,48 @@
         <p id="settings-status" class="status settings-status" role="status"></p>
       </section>
 
-      <section class="card icons-card" aria-labelledby="icons-title">
+      <section class="card" aria-labelledby="icons-title">
         <div class="icons-toolbar">
           <h2 id="icons-title">Icons <span id="icon-count" class="count"></span></h2>
           <div class="toolbar-controls">
-            <input id="icon-search" type="search" placeholder="Search icons" aria-label="Search icons" spellcheck="false" autocomplete="off" />
+            <input
+              id="icon-search"
+              type="search"
+              placeholder="Search icons"
+              aria-label="Search icons"
+              spellcheck="false"
+              autocomplete="off"
+            />
             <details id="filter-menu" class="menu-button filter-menu">
               <summary class="button" aria-label="Filter icons"><span id="filter-label">All icons</span></summary>
               <div class="menu">
                 <button type="button" class="menu-item" data-filter="all" aria-pressed="true">All icons</button>
-                <button type="button" class="menu-item" data-filter="changed" aria-pressed="false">Changed in last upload</button>
-                <button type="button" class="menu-item" data-filter="fixed" aria-pressed="false">Fixed color only</button>
+                <button type="button" class="menu-item" data-filter="changed" aria-pressed="false">
+                  Recently changed
+                </button>
+                <button type="button" class="menu-item" data-filter="fixed" aria-pressed="false">
+                  Fixed color only
+                </button>
               </div>
             </details>
             <!-- Browsers pick either files or a folder, so the button offers both. -->
-            <details id="upload-menu" class="menu-button upload-menu">
-              <summary class="button secondary upload-button">Upload SVGs</summary>
+            <details id="upload-menu" class="menu-button">
+              <summary class="button secondary upload-button">Add SVGs</summary>
               <div class="menu">
                 <button type="button" class="menu-item" data-input="file-input">Files…</button>
                 <button type="button" class="menu-item" data-input="folder-input">Folder…</button>
               </div>
             </details>
-            <input id="file-input" class="upload-input" type="file" accept=".svg,image/svg+xml" multiple hidden />
-            <input id="folder-input" class="upload-input" type="file" webkitdirectory multiple hidden />
+            <input
+              id="file-input"
+              class="upload-input"
+              type="file"
+              accept=".svg,image/svg+xml"
+              multiple
+              hidden
+              disabled
+            />
+            <input id="folder-input" class="upload-input" type="file" webkitdirectory multiple hidden disabled />
           </div>
           <div id="selection-bar" class="selection-bar" hidden>
             <label class="select-all">
@@ -93,12 +176,9 @@
         </div>
         <div id="drop-zone" class="drop-zone">
           <p>
-            Drop SVG files or a folder here. Icons with the same name are <strong>replaced</strong>,
-            new ones are added.
+            Drop SVG files or a folder here. Icons with the same name are <strong>replaced</strong>, new ones are added.
           </p>
-          <p class="muted small">
-            Tip: <code>fill="currentColor"</code> lets HELIO handle the correct color.
-          </p>
+          <p class="muted small">Tip: <code>fill="currentColor"</code> lets HELIO handle the correct color.</p>
         </div>
         <p id="icons-status" class="status" role="status" aria-live="polite"></p>
         <ul id="icon-grid" class="icon-grid"></ul>
@@ -117,12 +197,16 @@
         <h2 id="company-dialog-title">Change company domain?</h2>
         <p><strong>What this means</strong></p>
         <ul class="dialog-list">
-          <li>HELIO identifies your icons by namespace and icon name. With a new namespace, HELIO treats the next build as a <strong>different extension</strong>.</li>
-          <li>Icons from this extension that are already used in existing HELIO projects <strong>will no longer be found</strong> there. You would have to select them again in every project.</li>
+          <li>
+            HELIO identifies your icons by namespace and icon name. With a new namespace, HELIO treats the next download
+            as a <strong>different extension</strong>.
+          </li>
+          <li>
+            Icons from this extension that are already used in existing HELIO projects
+            <strong>will no longer be found</strong> there. You would have to select them again in every project.
+          </li>
         </ul>
-        <p class="muted small">
-          Tip: Changing only the display name keeps the namespace.
-        </p>
+        <p class="muted small">Tip: Changing only the display name keeps the namespace.</p>
         <div class="dialog-actions">
           <button value="cancel" autofocus>Cancel</button>
           <button value="confirm" class="primary">Change company domain</button>
@@ -136,11 +220,17 @@
 
         <section class="help-section">
           <h3>Company domain</h3>
-          <p>HELIO projects reference each icon by its <strong>namespace</strong> and icon name. The namespace is derived from the domain:</p>
+          <p>
+            HELIO projects reference each icon by its <strong>namespace</strong> and icon name. The namespace is derived
+            from the domain:
+          </p>
           <p class="help-example"><code>my-company.com</code> → <code>com.my-company.custom-icons</code></p>
           <div class="warning-box">
             <p><strong>Do not change the domain later</strong></p>
-            <p>A new domain creates a new namespace. HELIO projects that already use your icons can no longer find them, and you would have to select every icon again.</p>
+            <p>
+              A new domain creates a new namespace. HELIO projects that already use your icons can no longer find them,
+              and you would have to select every icon again.
+            </p>
           </div>
         </section>
 
@@ -153,6 +243,11 @@
           </ul>
         </section>
 
+        <section class="help-section">
+          <h3>Version</h3>
+          <p>Shown in HELIO, so you can see which extension is loaded. Increase it when you change your icons.</p>
+        </section>
+
         <div class="dialog-actions">
           <button value="close" class="primary" autofocus>Got it</button>
         </div>
@@ -163,8 +258,8 @@
       <form method="dialog">
         <h2 id="config-help-title">Treat black as currentColor</h2>
         <p>
-          HELIO draws an icon in the current text color only where the SVG uses <code>currentColor</code>.
-          Everything else keeps its fixed color.
+          HELIO draws an icon in the current text color only where the SVG uses <code>currentColor</code>. Everything
+          else keeps its fixed color.
         </p>
 
         <section class="help-section">
@@ -185,13 +280,13 @@
 
     <dialog id="upload-dialog" class="dialog list-dialog" aria-labelledby="upload-dialog-title">
       <form method="dialog">
-        <h2 id="upload-dialog-title">Review upload</h2>
+        <h2 id="upload-dialog-title">Review changes</h2>
         <p id="upload-summary"></p>
         <ul id="upload-chips" class="chips"></ul>
         <div id="upload-groups"></div>
         <p class="muted small" id="upload-replace-note">
-          Replaced icons keep their name, so HELIO projects that already use them keep working and show the new
-          version after you rebuild and load the extension.
+          Replaced icons keep their name, so HELIO projects that already use them keep working and show the new version
+          after you download the extension again and load it in HELIO.
         </p>
         <div class="dialog-actions">
           <button value="cancel" autofocus>Cancel</button>
@@ -205,7 +300,8 @@
         <h2 id="delete-dialog-title">Delete icons?</h2>
         <div class="warning-box">
           <p>
-            HELIO projects that already use these icons will <strong>no longer find them</strong> after you update the extension.
+            HELIO projects that already use these icons will <strong>no longer find them</strong> after you update the
+            extension.
           </p>
         </div>
         <details class="list-group" open>
@@ -226,24 +322,56 @@
           <img alt="" width="48" height="48" loading="lazy" decoding="async" />
           <div class="card-actions">
             <button type="button" class="card-action replace" title="Replace with a new version (keeps the name)">
-              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 12a9 9 0 0 0-15-6.7L3 8" /><path d="M3 3v5h5" /><path d="M3 12a9 9 0 0 0 15 6.7L21 16" /><path d="M21 21v-5h-5" />
+              <svg
+                viewBox="0 0 24 24"
+                width="16"
+                height="16"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M21 12a9 9 0 0 0-15-6.7L3 8" />
+                <path d="M3 3v5h5" />
+                <path d="M3 12a9 9 0 0 0 15 6.7L21 16" />
+                <path d="M21 21v-5h-5" />
               </svg>
             </button>
             <button type="button" class="card-action delete" title="Delete">
-              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="m19 6-1 14H6L5 6" /><path d="M10 11v5" /><path d="M14 11v5" />
+              <svg
+                viewBox="0 0 24 24"
+                width="16"
+                height="16"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M3 6h18" />
+                <path d="M8 6V4h8v2" />
+                <path d="m19 6-1 14H6L5 6" />
+                <path d="M10 11v5" />
+                <path d="M14 11v5" />
               </svg>
             </button>
           </div>
         </div>
-        <form class="rename-form">
+        <form>
           <input class="icon-name" aria-label="Icon name" maxlength="100" spellcheck="false" />
         </form>
-        <span class="badge fixed-badge" hidden title="This SVG does not use currentColor, so it will not take on the text color in HELIO.">fixed color</span>
+        <span
+          class="badge fixed-badge"
+          hidden
+          title="This SVG does not use currentColor, so it will not take on the text color in HELIO."
+          >fixed color</span
+        >
       </li>
     </template>
 
-    <script type="module" src="app.js"></script>
+    <script type="module" src="/src/app.js"></script>
   </body>
 </html>

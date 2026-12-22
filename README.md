@@ -1,56 +1,76 @@
-# Setup
-1. Install dependencies with npm:
-   ```bash
-   npm install
-   ```
-2. Set your company domain (only needed once):
-   ```bash
-   npm run setup
-   ```
-   This asks for your company's domain, e.g. `hmi-project.com`, and optionally a display name, and stores both in `company.config.json`.
-   You can also pass them directly (`npm run setup -- hmi-project.com "HMI Project"`) or edit the file by hand.
-   Everything else is derived from the domain:
+# HELIO Custom Icons
 
-   | | Example for `hmi-project.com` |
-   |---|---|
-   | Namespace | `com.hmi-project.custom-icons` |
-   | Output file | `lib/helio-extension-icons-hmi-project-<version>.js` |
-   | Icon category and extension name in HELIO | the display name, or `hmi-project.com` if none is set |
+A static web page that turns SVG files into an icon extension for HELIO. Customers open the page, add their
+SVGs, enter their company domain and download the finished extension. There is no backend: everything runs in the
+customer's browser.
 
-   The release workflow also reads `company.config.json`, so commit this file.
-3. Build the extension:
-   ```bash
-   npm run build
-   ```
+## Build and host
 
-## How to generate icons
-All you have to do is to add your svg files to the `src/svg` folder and run the command:
 ```bash
-npm run build:icons
+npm ci
+npm run build
 ```
-The command will automatically generate an icon that HELIO can use in its Icon Library. The file name of the svg file will be used as the name of the icon.
-(Currently only one size-variant of the icon is used. To generate different icon sizes see the [helio-sdk documentation](https://sdk.v1.docs.helio-hmi.com/functions/createIcon.html))
 
-## Web interface
-Instead of using the command line you can manage everything in the browser:
-```bash
-npm run ui
-```
-Then open http://localhost:5178 (use `PORT=5179 npm run ui` for a different port). The interface lets you
-- upload SVG icons (files, a whole folder, or drag & drop), rename and delete them,
-- update icons by simply uploading the changed SVGs again: files with the name of an existing icon replace it
-  (matched by icon name, so `lock.svg` replaces `Lock.svg`). Before anything is saved you get an overview of
-  which icons are new, replaced, unchanged or invalid. A single icon can also be replaced with “Replace…” on its card,
-- search and filter the list, e.g. to review only the icons changed by the last upload,
-- select several icons (checkboxes, Shift-click for a range, or “Select all” for everything that matches the
-  current search and filter) and delete them in one go,
-- set the company domain and display name,
-- choose whether black counts as `currentColor` (Configuration). When enabled, black parts of the icons and shapes
-  without a fill take on the text color in HELIO, like parts with `fill="currentColor"`. Content of masks stays unchanged.
-  The setting is stored as `"blackAsCurrentColor": true` in `company.config.json` and applied by the build,
-- download the extension. Each download builds it with the saved settings; the file is also written to the `lib` folder.
+This creates the `dist` folder. Copy its contents to any web server. The paths are relative, so the page also works
+in a subfolder. Opening `index.html` directly as a file does not work.
 
-The interface only runs on your own computer (it listens on `127.0.0.1`) and works directly on the files in this repository:
-icons are stored in `src/svg`, the company settings in `company.config.json`. Commit these changes like any other change.
+Pushing a tag like `v1.2.3` runs the same build on GitHub and attaches it to the release as a zip file.
 
-Note: HELIO references icons by their name. Replacing an icon keeps its name, so HELIO projects that use it show the new version after the next build. Renaming or deleting an icon that is already used in a HELIO project breaks that reference.
+Recommendations for hosting:
+
+- **Use HTTPS**, so nobody can change the page on its way to the customer.
+- **Use a separate (sub)domain.** Icons are saved in the browser per domain, so other pages on the same domain could
+  read them. Changing the domain later means that customers have to add their icons again.
+- Send `Content-Security-Policy: frame-ancestors 'none'` as a response header, so other websites cannot embed the page.
+  Browsers ignore this rule in the HTML file.
+- Do not let the web server or a CDN remove or change the Content-Security-Policy in `index.html`.
+
+## Privacy
+
+Icons, company domain and display name never leave the browser:
+
+|            |                                                                                                      |
+| ---------- | ---------------------------------------------------------------------------------------------------- |
+| Processing | SVGs are read, checked and built into the extension by JavaScript in the browser                     |
+| Storage    | IndexedDB of the browser, only on the customer's computer                                            |
+| Requests   | Only `index.html`, one script, one stylesheet and one font from your own server. No CDN or analytics |
+
+The page does not only avoid requests, the browser also blocks them: the build adds a Content-Security-Policy with
+`connect-src 'none'` to `index.html` (see `vite.config.js`). `npm run test:e2e` uses the built page in a real browser
+and fails if it makes any request while icons are added, changed and downloaded, or if the policy stops blocking.
+
+As with any website, the web server sees that the page was opened (IP address, time) and may log it.
+
+## How it works for customers
+
+- **Company domain:** determines the namespace, e.g. `hmi-project.com` → `com.hmi-project.custom-icons`. HELIO projects
+  reference icons by namespace and icon name, so it should not change later.
+- **Version:** shown in HELIO and part of the file name. Customers should increase it when they change their icons.
+- **Icon name:** derived from the file name, e.g. `arrow-left.svg` → `ArrowLeft`. Adding a file with the name of an
+  existing icon replaces that icon. Renaming or deleting an icon breaks references in HELIO projects that use it.
+- **Treat black as `currentColor`:** black parts take on the text color in HELIO.
+- **Saved icons:** icons and settings are kept for the next visit, but only in that browser. Customers should keep their
+  original SVG files.
+
+Customers who used this repository before get the same namespace and icon names if they enter the same domain and add the
+SVGs from their `src/svg` folder. References in their HELIO projects keep working.
+
+## Development
+
+| Command            |                                                                                                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`      | Start a local server that reloads on changes (without the Content-Security-Policy)                                                                                        |
+| `npm run preview`  | Serve the built `dist` folder locally                                                                                                                                     |
+| `npm test`         | Unit tests                                                                                                                                                                |
+| `npm run test:e2e` | Build the page and test it in Chromium. Run `npx playwright install chromium` once before, or use the installed Chrome with `E2E_BROWSER_CHANNEL=chrome npm run test:e2e` |
+| `npm run lint`     | ESLint and formatting; `npm run format` fixes the formatting                                                                                                              |
+
+| File                                                  |                                            |
+| ----------------------------------------------------- | ------------------------------------------ |
+| `index.html`, `src/app.js`, `src/styles.css`          | The page                                   |
+| `src/icons.js`, `src/company.js`, `src/svg-colors.js` | Rules for icons, company domain and colors |
+| `src/extension.js`                                    | Builds the extension file                  |
+| `src/storage.js`                                      | Saves to IndexedDB                         |
+
+`@hmiproject/helio-sdk` is only used in the tests; HELIO provides the SDK when it loads an extension. The oldest HELIO
+version that can load the extension is set as `MINIMUM_HELIO_VERSION` in `src/extension.js`.
