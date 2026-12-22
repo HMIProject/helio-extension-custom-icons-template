@@ -2,11 +2,11 @@ name: build
 on:
   push:
     tags:
-      - 'v*.*.*'
+      - "v*.*.*"
 
 jobs:
   run:
-    name: Build Extension
+    name: Build Static Page
     runs-on: ubuntu-latest
 
     steps:
@@ -23,26 +23,17 @@ jobs:
       - name: Install node_modules
         run: npm ci
 
-      # e.g. helio-extension-icons-my-company-v1.2.3, derived from company.config.json
-      - name: Determine file name
-        id: name
-        run: echo "base=$(npm run get-name -s)-${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+      - name: Build Static Page
+        run: npm run build
 
-      - name: Build Extension
-        run: npm run build -- -o lib/${{ steps.name.outputs.base }}.js
-
-      - name: Copy Static Assets
-        run: cp CHANGELOG.md lib
-
-      - name: Zip Extension
-        run: zip -9 lib/${{ steps.name.outputs.base }}.zip lib/*
+      - name: Zip Static Page
+        working-directory: dist
+        run: zip -9 -r ../helio-custom-icons-${{ github.ref_name }}.zip .
 
       - name: Publish to Releases
         uses: softprops/action-gh-release@v1
         with:
-          files: |
-            lib/*.js
-            lib/*.zip
+          files: helio-custom-icons-*.zip
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

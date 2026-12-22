@@ -1,6 +1,6 @@
 // Optional setting "blackAsCurrentColor": black in an SVG becomes currentColor,
-// so icons drawn in black take on the text color in HELIO. The build uses the
-// svgo plugin (see rollup.config.mjs); the web interface uses
+// so icons drawn in black take on the text color in HELIO. The extension is
+// built with the svgo plugin (see extension.js); the icon list uses
 // blackToCurrentColor to show which icons keep a fixed color.
 import { optimize } from "svgo";
 
